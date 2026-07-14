@@ -25,7 +25,7 @@ const verifyJWT = asyncHandler(async (req, _, next) => {
     req.user = user;
     next();
   } catch (error) {
-    throw new appError(401, error);
+    throw new appError(401, error?.message || "Invalid or missing token");
   }
 });
 

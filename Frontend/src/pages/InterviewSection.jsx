@@ -82,7 +82,7 @@ export default function InterviewSection() {
   const [expressionHistory, setExpressionHistory] = useState(new Array(20).fill({ confidence: 0 })); // Init with empty data for graph stability
   
   const [currentQuestionExpressions, setCurrentQuestionExpressions] = useState([]);
-  const [selectedSpeechLanguage, setSelectedSpeechLanguage] = useState("en-US");
+  const [selectedSpeechLanguage] = useState("en-US");
   const [isSpeaking, setIsSpeaking] = useState(false);
 
   const navigate = useNavigate();
@@ -105,9 +105,7 @@ export default function InterviewSection() {
 
   const {
     transcript,
-    listening,
     resetTranscript,
-    browserSupportsSpeechRecognition,
   } = useSpeechRecognition();
 
   // --- AI Voice ---
@@ -127,7 +125,7 @@ export default function InterviewSection() {
       const timeout = setTimeout(() => speakQuestion(currentQuestion.question), 800);
       return () => clearTimeout(timeout);
     }
-  }, [currentQuestionIndex]);
+  }, [currentQuestionIndex, currentQuestion?.question]);
 
   // --- Robust Expression Detection ---
   const getExpressionFromBlendshapes = (blendshapes) => {
@@ -174,9 +172,7 @@ export default function InterviewSection() {
     }
   }, [transcript, isRecording]);
 
-  if (!questions || questions.length === 0) {
-    return <div className="p-10 text-center">Loading Interview Data...</div>;
-  }
+
 
   // --- Mediapipe Init ---
   useEffect(() => {
@@ -195,7 +191,8 @@ export default function InterviewSection() {
         });
         faceLandmarkerRef.current = faceLandmarker;
         setModelsLoaded(true);
-      } catch (error) {
+      } catch (err) {
+        console.error("Mediapipe error:", err);
         setLoadingError("AI Model Failed.");
       }
     };
@@ -216,7 +213,8 @@ export default function InterviewSection() {
                 videoRef.current.play().then(() => startDetection()).catch(console.error);
             };
         }
-      } catch (error) {
+      } catch (err) {
+        console.error("Camera error:", err);
         setLoadingError("Camera Denied");
       }
     };
@@ -259,7 +257,9 @@ export default function InterviewSection() {
 
                 setCurrentQuestionExpressions(prev => [...prev, { ...dataPoint, dominantExpression: expression }]);
             }
-        } catch (e) {}
+        } catch (err) {
+            console.error("Detection error:", err);
+        }
         detectionFrameRef.current.frameId = requestAnimationFrame(detect);
       };
       detect();
@@ -268,7 +268,8 @@ export default function InterviewSection() {
     startCamera();
 
     return () => {
-      if (detectionFrameRef.current.frameId) cancelAnimationFrame(detectionFrameRef.current.frameId);
+      const frameId = detectionFrameRef.current.frameId;
+      if (frameId) cancelAnimationFrame(frameId);
       if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
       window.speechSynthesis.cancel();
     };
@@ -296,16 +297,18 @@ export default function InterviewSection() {
 
     setCurrentQuestionExpressions([]);
     // Don't reset expressionHistory to keep graph looking alive
-    setResponse("");
-    setCode("// Write your code here");
-    transcriptRef.current = "";
-    resetTranscript();
-    setIsRecording(false);
     
     if (currentQuestionIndex < questions.length - 1) {
+      setResponse("");
+      setCode("// Write your code here");
+      transcriptRef.current = "";
+      resetTranscript();
+      setIsRecording(false);
       setCurrentQuestionIndex(prev => prev + 1);
       setTimer(questions[currentQuestionIndex + 1]?.timer || 180);
     } else {
+      setIsRecording(false);
+      SpeechRecognition.stopListening();
       handleFinishInterview();
     }
   };
@@ -314,7 +317,8 @@ export default function InterviewSection() {
     try {
       await getFeedback(questions, transcriptsAnswers, details);
       navigate("/interview/results");
-    } catch (error) {
+    } catch (err) {
+      console.error("Analysis error:", err);
       toast.error("Analysis Failed. Please check console.");
     }
   };
@@ -358,7 +362,12 @@ export default function InterviewSection() {
       }, 1000);
       return () => clearInterval(interval);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, showEditor, timer]);
+
+  if (!questions || questions.length === 0) {
+    return <div className="p-10 text-center">Loading Interview Data...</div>;
+  }
 
   const minutes = Math.floor(timer / 60);
   const seconds = timer % 60;
@@ -522,15 +531,22 @@ export default function InterviewSection() {
                              </div>
                         </div>
                     ) : (
-                        <div className="h-[400px] p-6 overflow-y-auto bg-muted/5 relative">
-                            {response || transcript ? (
-                                <p className="text-lg leading-relaxed whitespace-pre-wrap text-foreground font-medium">
-                                    {isRecording ? transcript : response}
-                                </p>
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center text-muted-foreground opacity-50">
-                                    <Mic className="w-16 h-16 mb-4 stroke-1 text-primary/40" />
-                                    <p>Tap "Record" and answer clearly...</p>
+                        <div className="h-[400px] p-4 bg-muted/5 relative flex flex-col">
+                            <textarea
+                                className="w-full h-full p-4 text-lg leading-relaxed bg-background/50 text-foreground border rounded-lg focus:outline-none focus:ring-1 focus:ring-primary/50 resize-none font-medium placeholder:text-muted-foreground/50 shadow-inner"
+                                placeholder="Tap 'Record' and speak, or type your answer directly here..."
+                                value={isRecording ? transcript : response}
+                                onChange={(e) => {
+                                    if (!isRecording) {
+                                        setResponse(e.target.value);
+                                        transcriptRef.current = e.target.value;
+                                    }
+                                }}
+                                disabled={isRecording}
+                            />
+                            {isRecording && (
+                                <div className="absolute bottom-8 right-8 flex items-center gap-2 text-destructive animate-pulse bg-background/90 px-3 py-1.5 rounded-full text-sm font-bold shadow-md border border-destructive/20">
+                                    <Mic className="w-4 h-4" /> Listening...
                                 </div>
                             )}
                         </div>

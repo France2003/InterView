@@ -27,7 +27,6 @@ const userSchema = new mongoose.Schema(
               this.isloggedInFromSocialLinks.fromGoogle)
           );
         },
-        ,
         "Email is required",
       ],
       match: [/.+\@.+\..+/, "Please enter a valid email address"],

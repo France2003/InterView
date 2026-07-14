@@ -14,6 +14,6 @@ export const groqHamdlerAI = async ({ messages = [] }) => {
 
     return JSON.parse(AI_Response.choices[0]?.message?.content);
   } catch (error) {
-    throw new appError(401, error);
+    throw new appError(500, error?.message || "Failed to generate AI response");
   }
 };

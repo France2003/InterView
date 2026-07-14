@@ -44,7 +44,8 @@ export const interviewStore = create((set, get) => ({
     set({ transcriptsAnswers: [...filtered, newEntry] });
   },
 
-  getFeedback: async (questions, answers, details) => {
+  getFeedback: async (questions, passedAnswers, details) => {
+    const answers = get().transcriptsAnswers;
     set({ loading: true });
 
     // Merge Questions with User Answers AND Emotional Data
@@ -52,7 +53,7 @@ export const interviewStore = create((set, get) => ({
       const match = answers.find((a) => a.questionNumber === q.number);
       return {
         ...q,
-        userAnswer: match ? match.answer : "",
+        userAnswer: match ? match.answer : "No answer recorded.",
         emotionalData: match ? match.emotionalData : { averageConfidence: 0, dominantExpression: "neutral" }
       };
     });
